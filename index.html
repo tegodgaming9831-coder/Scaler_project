@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bol-Nagarik | Voice-to-Grievance & RTI Drafter</title>
+  <style>
+    :root {
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --danger: #dc2626;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --amber-bg: #fef3c7;
+      --amber-text: #92400e;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    .container { max-width: 960px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 24px; }
+    header h1 { margin: 0 0 6px; font-size: 1.8rem; color: var(--primary); }
+    header p { margin: 0; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: 1fr 1.2fr; gap: 20px; }
+    @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .controls { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+    select, textarea {
+      width: 100%; padding: 10px; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 0.95rem;
+    }
+    .mic-btn {
+      width: 100%; padding: 14px 20px; border: none; border-radius: 10px;
+      background: var(--primary); color: white; font-size: 1rem; font-weight: 600;
+      cursor: pointer; transition: 0.2s;
+    }
+    .mic-btn:hover { background: var(--primary-hover); }
+    .mic-btn.recording { background: var(--danger); animation: pulse 1.2s infinite; }
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.75; } 100% { opacity: 1; } }
+    .demo-row { display: flex; gap: 8px; width: 100%; flex-wrap: wrap; }
+    .secondary-btn {
+      flex: 1; padding: 8px 12px; border: 1px solid var(--border); background: #f1f5f9;
+      border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 500;
+    }
+    .secondary-btn:hover { background: #e2e8f0; }
+    .status { font-size: 0.85rem; color: var(--muted); text-align: center; }
+    .badges { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+    .badge {
+      background: #f1f5f9; padding: 10px; border-radius: 8px; border: 1px solid var(--border);
+    }
+    .badge.missing { background: var(--amber-bg); border-color: #f59e0b; color: var(--amber-text); }
+    .badge small { display: block; font-size: 0.75rem; text-transform: uppercase; opacity: 0.75; }
+    .badge strong { font-size: 0.95rem; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    .tab {
+      padding: 8px 14px; border: none; background: transparent; cursor: pointer;
+      font-weight: 600; color: var(--muted); border-radius: 6px;
+    }
+    .tab.active { background: #dbeafe; color: var(--primary); }
+    .output-box {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 8px;
+      padding: 14px; white-space: pre-wrap; font-size: 0.9rem; line-height: 1.5;
+      min-height: 230px; max-height: 360px; overflow-y: auto;
+    }
+    .actions { display: flex; gap: 10px; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🎙️ Bol-Nagarik (बोल-नागरिक)</h1>
+      <p>Speak a civic issue in your language &rarr; Get a structured Municipal Complaint &amp; RTI Draft</p>
+    </header>
+
+    <div class="grid">
+      <!-- Left: Voice Capture -->
+      <div class="card">
+        <h3 style="margin-top:0;">1. Speak Your Civic Issue</h3>
+        <div class="controls">
+          <select id="langSelect" aria-label="Speech Language">
+            <option value="en-IN">English / Hinglish (India)</option>
+            <option value="hi-IN">Hindi (हिन्दी)</option>
+            <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
+            <option value="mr-IN">Marathi (मराठी)</option>
+          </select>
+
+          <button id="micBtn" class="mic-btn">🎤 Start Speaking</button>
+          <div id="statusText" class="status">Click the button and describe the issue, location, and duration.</div>
+
+          <textarea id="transcriptInput" rows="5" placeholder="Your spoken words appear here (or type/edit directly)..."></textarea>
+
+          <div class="demo-row">
+            <button class="secondary-btn" onclick="loadSample(1)">Sample 1 (Streetlight)</button>
+            <button class="secondary-btn" onclick="loadSample(2)">Sample 2 (Garbage/Drain)</button>
+            <button class="secondary-btn" onclick="processText()">⚡ Generate Drafts</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Structured Output -->
+      <div class="card">
+        <h3 style="margin-top:0;">2. Auto-Extracted Civic Ticket</h3>
+        <div class="badges">
+          <div class="badge" id="deptBadge"><small>Department</small><strong id="deptVal">—</strong></div>
+          <div class="badge" id="locBadge"><small>Location / Ward</small><strong id="locVal">—</strong></div>
+          <div class="badge" id="durBadge"><small>Duration</small><strong id="durVal">—</strong></div>
+          <div class="badge" id="urgBadge"><small>Priority Level</small><strong id="urgVal">—</strong></div>
+        </div>
+
+        <div class="tabs">
+          <button class="tab active" id="tabComplaint" onclick="switchTab('complaint')">Municipal Grievance</button>
+          <button class="tab" id="tabRti" onclick="switchTab('rti')">RTI Application (Sec 6(1))</button>
+        </div>
+
+        <div id="outputDisplay" class="output-box">Speak or select a sample on the left to generate your official civic complaint and RTI request.</div>
+
+        <div class="actions">
+          <button class="secondary-btn" onclick="copyOutput()">📋 Copy Text</button>
+          <button class="secondary-btn" onclick="downloadTxt()">⬇️ Download .TXT</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentTab = 'complaint';
+    let generatedData = { complaint: '', rti: '' };
+    let isRecording = false;
+    let recognition = null;
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const micBtn = document.getElementById('micBtn');
+    const statusText = document.getElementById('statusText');
+    const transcriptInput = document.getElementById('transcriptInput');
+
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = true;
+
+      recognition.onstart = () => {
+        isRecording = true;
+        micBtn.textContent = '⏹️ Listening... (Click to Stop)';
+        micBtn.classList.add('recording');
+        statusText.textContent = 'Speak clearly now...';
+      };
+
+      recognition.onresult = (event) => {
+        let text = '';
+        for (let i = 0; i < event.results.length; i++) {
+          text += event.results[i][0].transcript;
+        }
+        transcriptInput.value = text;
+      };
+
+      recognition.onerror = (event) => {
+        statusText.textContent = 'Mic notice: ' + event.error + '. You can also type or use a Sample button.';
+      };
+
+      recognition.onend = () => {
+        isRecording = false;
+        micBtn.textContent = '🎤 Start Speaking';
+        micBtn.classList.remove('recording');
+        if (transcriptInput.value.trim()) {
+          statusText.textContent = 'Speech captured! Generating structured civic drafts...';
+          processText();
+        }
+      };
+
+      micBtn.addEventListener('click', () => {
+        if (isRecording) {
+          recognition.stop();
+        } else {
+          recognition.lang = document.getElementById('langSelect').value;
+          transcriptInput.value = '';
+          recognition.start();
+        }
+      });
+    } else {
+      statusText.textContent = 'Speech API unavailable in this browser—use Chrome/Edge or click a Sample button below.';
+      micBtn.disabled = true;
+    }
+
+    function loadSample(num) {
+      if (num === 1) {
+        transcriptInput.value = "Camp main road near Tilakwadi circle pe pichle 5 din se street light kharab hai, raat ko bahut andhera rehta hai.";
+      } else {
+        transcriptInput.value = "Ward 14 Gandhi Nagar mein kachra 1 week se nahi utha hai aur open drain overflow ho raha hai.";
+      }
+      processText();
+    }
+
+    function extractDetails(raw) {
+      const lower = raw.toLowerCase();
+
+      // 1. Department classification
+      let dept = 'General Municipal Administration';
+      if (/light|pole|bijli|electricity|wire|transformer/.test(lower)) {
+        dept = 'Electrical & Streetlight Maintenance Dept.';
+      } else if (/pothole|road|gaddha|footpath|asphalt|sarak/.test(lower)) {
+        dept = 'Public Works & Road Engineering Dept.';
+      } else if (/garbage|kachra|waste|drain|naali|sewage|safai/.test(lower)) {
+        dept = 'Solid Waste Management & Sanitation Dept.';
+      } else if (/water|paani|pipe|leak|supply/.test(lower)) {
+        dept = 'Water Supply & Sewerage Board';
+      }
+
+      // 2. Duration extraction
+      const durMatch = raw.match(/(\d+\s*(?:din|days?|weeks?|hafta|hafte|months?|mahine))/i);
+      const duration = durMatch ? durMatch[0] : 'Not specified (Action needed)';
+      const hasDuration = Boolean(durMatch);
+
+      // 3. Location extraction
+      const locMatch = raw.match(/(?:ward\s*\d+|near\s+[a-z0-9\s]+|[a-z0-9\s]+(?:road|nagar|circle|colony|layout|stage|cross|street|chowk))/i);
+      const location = locMatch ? locMatch[0].trim() : 'Missing — Please specify street/ward';
+      const hasLocation = Boolean(locMatch);
+
+      // 4. Priority
+      const urgent = /accident|dark|andhera|overflow|wire|spark|danger|hospital|school/i.test(lower);
+      const priority = urgent ? 'High (Public Safety Hazard)' : 'Standard Civic Resolution';
+
+      return { dept, duration, hasDuration, location, hasLocation, priority };
+    }
+
+    function processText() {
+      const raw = transcriptInput.value.trim();
+      if (!raw) return;
+
+      const info = extractDetails(raw);
+      const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      const ticketId = 'BN-' + Math.floor(100000 + Math.random() * 900000);
+
+      document.getElementById('deptVal').textContent = info.dept;
+      document.getElementById('locVal').textContent = info.location;
+      document.getElementById('durVal').textContent = info.duration;
+      document.getElementById('urgVal').textContent = info.priority;
+
+      document.getElementById('locBadge').classList.toggle('missing', !info.hasLocation);
+      document.getElementById('durBadge').classList.toggle('missing', !info.hasDuration);
+
+      generatedData.complaint =
+`MUNICIPAL GRIEVANCE TICKET [${ticketId}]
+Date: ${today}
+To: The Assistant Executive Engineer / Nodal Officer,
+${info.dept}
+
+Subject: Urgent Civic Complaint regarding issue at ${info.location}
+
+Respected Sir/Madam,
+I am writing to formally report a civic infrastructure issue at ${info.location}, which has persisted for ${info.duration}.
+
+Citizen Statement (Transcribed):
+"${raw}"
+
+Priority Classification: ${info.priority}
+
+Kindly inspect the site, assign a field technician, and resolve this grievance at the earliest. Please share the complaint acknowledgment number and expected resolution timeline.
+
+Sincerely,
+Concerned Citizen`;
+
+      generatedData.rti =
+`APPLICATION FOR INFORMATION UNDER SECTION 6(1) OF THE RIGHT TO INFORMATION ACT, 2005
+
+Date: ${today}
+To,
+The Public Information Officer (PIO),
+${info.dept}
+
+Subject: Request for official records regarding civic maintenance at ${info.location}
+
+Sir/Madam,
+Under Section 6(1) of the RTI Act, 2005, please provide certified copies/details of the following official records pertaining to ${info.location} (Issue reported: "${raw}"):
+
+1. Daily complaint register entries and grievance docket numbers received for ${info.location} over the past 30 days.
+2. Name and designation of the Junior Engineer / Field Inspector responsible for routine inspection and maintenance of this zone.
+3. Copies of work orders, maintenance logs, or contractor bills cleared for this stretch/ward during the last 6 months.
+4. Action Taken Report (ATR) and expected timeline recorded in official files to resolve the current issue persisting for ${info.duration}.
+
+I state that I am a citizen of India and I am enclosing the prescribed RTI application fee of Rs. 10/-. Please furnish the information within 30 days as mandated under Section 7(1) of the RTI Act, 2005.
+
+Yours faithfully,
+Applicant (Citizen of India)`;
+
+      renderOutput();
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.getElementById('tabComplaint').classList.toggle('active', tab === 'complaint');
+      document.getElementById('tabRti').classList.toggle('active', tab === 'rti');
+      renderOutput();
+    }
+
+    function renderOutput() {
+      const text = currentTab === 'complaint' ? generatedData.complaint : generatedData.rti;
+      if (text) document.getElementById('outputDisplay').textContent = text;
+    }
+
+    function copyOutput() {
+      const text = document.getElementById('outputDisplay').textContent;
+      navigator.clipboard.writeText(text);
+      statusText.textContent = 'Copied to clipboard!';
+    }
+
+    function downloadTxt() {
+      const text = document.getElementById('outputDisplay').textContent;
+      const blob = new Blob([text], { type: 'text/plain' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = currentTab === 'complaint' ? 'Municipal_Complaint.txt' : 'RTI_Application_Sec6.txt';
+      a.click();
+    }
+  </script>
+</body>
+</html>
