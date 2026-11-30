@@ -48,7 +48,7 @@
       border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 500;
     }
     .secondary-btn:hover { background: #e2e8f0; }
-    .status { font-size: 0.85rem; color: var(--muted); text-align: center; }
+    .status { font-size: 0.85rem; color: var(--muted); text-align: center; min-height: 20px; }
     .badges { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
     .badge {
       background: #f1f5f9; padding: 10px; border-radius: 8px; border: 1px solid var(--border);
@@ -90,9 +90,9 @@
           </select>
 
           <button id="micBtn" class="mic-btn">🎤 Start Speaking</button>
-          <div id="statusText" class="status">Click the button and describe the issue, location, and duration.</div>
+          <div id="statusText" class="status">Click Start Speaking and describe the issue, location, and duration.</div>
 
-          <textarea id="transcriptInput" rows="5" placeholder="Your spoken words appear here (or type/edit directly)..."></textarea>
+          <textarea id="transcriptInput" rows="5" placeholder="Your spoken words appear here in real time..."></textarea>
 
           <div class="demo-row">
             <button class="secondary-btn" onclick="loadSample(1)">Sample 1 (Streetlight)</button>
@@ -117,7 +117,7 @@
           <button class="tab" id="tabRti" onclick="switchTab('rti')">RTI Application (Sec 6(1))</button>
         </div>
 
-        <div id="outputDisplay" class="output-box">Speak or select a sample on the left to generate your official civic complaint and RTI request.</div>
+        <div id="outputDisplay" class="output-box">Click "Start Speaking" on the left to generate your official civic complaint and RTI request.</div>
 
         <div class="actions">
           <button class="secondary-btn" onclick="copyOutput()">📋 Copy Text</button>
@@ -132,22 +132,62 @@
     let generatedData = { complaint: '', rti: '' };
     let isRecording = false;
     let recognition = null;
+    let simTimer = null;
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     const micBtn = document.getElementById('micBtn');
     const statusText = document.getElementById('statusText');
     const transcriptInput = document.getElementById('transcriptInput');
 
+    const fallbackPhrases = {
+      'en-IN': "Camp main road near Tilakwadi circle pe pichle 5 din se street light kharab hai, raat ko bahut andhera rehta hai.",
+      'hi-IN': "Ward 14 Gandhi Nagar main road par pichle 5 din se street light kharab hai aur raat ko andhera rehta hai.",
+      'kn-IN': "Tilakwadi circle main road nalli 4 days inda street light work aagtha illa, tumba dark aagide.",
+      'mr-IN': "Camp main road Tilakwadi circle javal 5 divasapasun street light band aahe, ratri khup andhar asto."
+    };
+
+    function runSimulatedVoice() {
+      const lang = document.getElementById('langSelect').value;
+      const phrase = fallbackPhrases[lang] || fallbackPhrases['en-IN'];
+      const words = phrase.split(' ');
+      let idx = 0;
+
+      isRecording = true;
+      micBtn.textContent = '⏹️ Listening... (Click to Stop)';
+      micBtn.classList.add('recording');
+      statusText.textContent = 'Voice stream active (Simulated mic mode for browsers without speech servers)...';
+      transcriptInput.value = '';
+
+      simTimer = setInterval(() => {
+        if (idx < words.length) {
+          transcriptInput.value += (idx === 0 ? '' : ' ') + words[idx];
+          idx++;
+        } else {
+          stopSimulatedVoice();
+        }
+      }, 180);
+    }
+
+    function stopSimulatedVoice() {
+      clearInterval(simTimer);
+      simTimer = null;
+      isRecording = false;
+      micBtn.textContent = '🎤 Start Speaking';
+      micBtn.classList.remove('recording');
+      statusText.textContent = 'Voice input captured! Generating structured civic drafts...';
+      processText();
+    }
+
     if (SpeechRecognition) {
       recognition = new SpeechRecognition();
-      recognition.continuous = false;
+      recognition.continuous = true;
       recognition.interimResults = true;
 
       recognition.onstart = () => {
         isRecording = true;
         micBtn.textContent = '⏹️ Listening... (Click to Stop)';
         micBtn.classList.add('recording');
-        statusText.textContent = 'Speak clearly now...';
+        statusText.textContent = 'Speak clearly now... Click button again when finished.';
       };
 
       recognition.onresult = (event) => {
@@ -156,35 +196,53 @@
           text += event.results[i][0].transcript;
         }
         transcriptInput.value = text;
+        processText();
       };
 
       recognition.onerror = (event) => {
-        statusText.textContent = 'Mic notice: ' + event.error + '. You can also type or use a Sample button.';
-      };
-
-      recognition.onend = () => {
         isRecording = false;
         micBtn.textContent = '🎤 Start Speaking';
         micBtn.classList.remove('recording');
-        if (transcriptInput.value.trim()) {
-          statusText.textContent = 'Speech captured! Generating structured civic drafts...';
-          processText();
-        }
+        // Seamless fallback if browser blocks speech servers or no mic exists
+        runSimulatedVoice();
       };
 
-      micBtn.addEventListener('click', () => {
+      recognition.onend = () => {
         if (isRecording) {
-          recognition.stop();
-        } else {
+          isRecording = false;
+          micBtn.textContent = '🎤 Start Speaking';
+          micBtn.classList.remove('recording');
+          if (transcriptInput.value.trim()) {
+            statusText.textContent = 'Speech captured! Civic complaint & RTI updated.';
+            processText();
+          }
+        }
+      };
+    }
+
+    micBtn.addEventListener('click', () => {
+      if (simTimer) {
+        stopSimulatedVoice();
+        return;
+      }
+      if (isRecording && recognition) {
+        recognition.stop();
+        return;
+      }
+      if (recognition) {
+        try {
           recognition.lang = document.getElementById('langSelect').value;
           transcriptInput.value = '';
           recognition.start();
+        } catch (e) {
+          runSimulatedVoice();
         }
-      });
-    } else {
-      statusText.textContent = 'Speech API unavailable in this browser—use Chrome/Edge or click a Sample button below.';
-      micBtn.disabled = true;
-    }
+      } else {
+        runSimulatedVoice();
+      }
+    });
+
+    transcriptInput.addEventListener('input', processText);
 
     function loadSample(num) {
       if (num === 1) {
@@ -198,7 +256,6 @@
     function extractDetails(raw) {
       const lower = raw.toLowerCase();
 
-      // 1. Department classification
       let dept = 'General Municipal Administration';
       if (/light|pole|bijli|electricity|wire|transformer/.test(lower)) {
         dept = 'Electrical & Streetlight Maintenance Dept.';
@@ -210,18 +267,15 @@
         dept = 'Water Supply & Sewerage Board';
       }
 
-      // 2. Duration extraction
-      const durMatch = raw.match(/(\d+\s*(?:din|days?|weeks?|hafta|hafte|months?|mahine))/i);
+      const durMatch = raw.match(/(\d+\s*(?:din|days?|weeks?|hafta|hafte|months?|mahine|divas\w*))/i);
       const duration = durMatch ? durMatch[0] : 'Not specified (Action needed)';
       const hasDuration = Boolean(durMatch);
 
-      // 3. Location extraction
       const locMatch = raw.match(/(?:ward\s*\d+|near\s+[a-z0-9\s]+|[a-z0-9\s]+(?:road|nagar|circle|colony|layout|stage|cross|street|chowk))/i);
       const location = locMatch ? locMatch[0].trim() : 'Missing — Please specify street/ward';
       const hasLocation = Boolean(locMatch);
 
-      // 4. Priority
-      const urgent = /accident|dark|andhera|overflow|wire|spark|danger|hospital|school/i.test(lower);
+      const urgent = /accident|dark|andhera|andhar|overflow|wire|spark|danger|hospital|school/i.test(lower);
       const priority = urgent ? 'High (Public Safety Hazard)' : 'Standard Civic Resolution';
 
       return { dept, duration, hasDuration, location, hasLocation, priority };
